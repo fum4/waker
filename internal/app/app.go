@@ -64,7 +64,10 @@ type Deps struct {
 	Persist func(name string, o *state.Override) error
 	// OnStop runs before every stop (e.g. to record the memory peak).
 	OnStop func(a *App)
-	Log    *slog.Logger
+	// UnitDown, when set, checks whether a handed-off service manager unit has
+	// already stopped or failed during boot; called only after start exits 0.
+	UnitDown func(ctx context.Context) (string, bool)
+	Log      *slog.Logger
 }
 
 // App is one app's runtime. It is safe for concurrent use.

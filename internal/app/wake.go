@@ -171,6 +171,11 @@ func (a *App) start(deadline time.Time) (problem string) {
 			exit = nil // exited 0: handed off to a service manager; keep polling
 		default:
 		}
+		if exit == nil && a.d.UnitDown != nil {
+			if reason, down := a.d.UnitDown(ctx); down {
+				return reason
+			}
+		}
 		if !a.d.Clock.Now().Before(deadline) {
 			return fmt.Sprintf("no answer on %s after %s", a.healthTarget(), a.cfg.BootTimeout)
 		}

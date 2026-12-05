@@ -45,7 +45,7 @@ With [`pages: bare`](configuration.md#pages-per-app-or-in-defaults), every page 
 6. **asleep:** an on-demand app that isn't running (e.g. after an idle stop); the next request wakes it. Visitors on an `idle_ignore` path get the down page.
 7. **down:** otherwise: an app that should be running (mode `on`, or inside a schedule window) but isn't.
 
-Boots are serialised per app: any number of concurrent requests share one boot. A failed boot answers "failed" for 120 s before a request may retry. Switching an app to `off` while it boots wins: when the boot ends, the app is stopped.
+Boots are serialised per app: any number of concurrent requests share one boot. When `start` exits 0 (handed off to a service manager) and `systemd_unit` is configured, waker checks that unit during the health poll and fails the boot immediately if the unit becomes `failed` or `inactive`, rather than waiting for `boot_timeout`. A failed boot answers "failed" for 120 s before a request may retry. Switching an app to `off` while it boots wins: when the boot ends, the app is stopped.
 
 ## Idle
 

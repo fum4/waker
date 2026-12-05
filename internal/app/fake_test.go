@@ -20,6 +20,7 @@ type fakeProcess struct {
 	mu        sync.Mutex
 	up        bool
 	comesUp   bool
+	handedOff bool
 	exitErr   error
 	panicked  bool // Healthy panics once the start ran
 	gate      chan struct{}
@@ -59,6 +60,10 @@ func (f *fakeProcess) Start() (<-chan error, error) {
 		exit <- f.exitErr
 	} else {
 		f.up = f.comesUp
+		if f.handedOff {
+			exit <- nil
+			close(exit)
+		}
 	}
 	return exit, nil
 }
