@@ -173,3 +173,48 @@ func TestBusyWhenMakingRoomFails(t *testing.T) {
 		t.Fatalf("State = %s", got)
 	}
 }
+
+func TestHandedOffUnitDownFailsBootImmediately(t *testing.T) {
+	f := newFixture(t, nil)
+	f.proc.comesUp = false
+	f.proc.handedOff = true
+	checks := 0
+	f.app.d.UnitDown = func(context.Context) (string, bool) {
+		checks++
+		if checks < 2 {
+			return "", false
+		}
+		return "systemd unit shop.service is inactive", true
+	}
+	start := f.clock.Now()
+	f.app.Wake(ctx)
+	f.app.Wait()
+	if got := f.app.State(ctx); got != Failed {
+		t.Fatalf("State = %s, want failed", got)
+	}
+	if e := f.app.Snapshot(ctx).Error; e != "systemd unit shop.service is inactive" {
+		t.Fatalf("error = %q", e)
+	}
+	if elapsed := f.clock.Now().Sub(start); elapsed >= time.Minute {
+		t.Fatalf("took %s, expected failure before boot_timeout", elapsed)
+	}
+}
+
+func TestUnitDownNotCheckedWhileStartStillRunning(t *testing.T) {
+	f := newFixture(t, nil)
+	f.proc.comesUp = false
+	f.proc.handedOff = false
+	called := false
+	f.app.d.UnitDown = func(context.Context) (string, bool) {
+		called = true
+		return "systemd unit shop.service is inactive", true
+	}
+	f.app.Wake(ctx)
+	f.app.Wait()
+	if called {
+		t.Fatal("UnitDown should not be checked while the start command is still running")
+	}
+	if e := f.app.Snapshot(ctx).Error; !strings.Contains(e, "no answer on / after 10m0s") {
+		t.Fatalf("error = %q", e)
+	}
+}

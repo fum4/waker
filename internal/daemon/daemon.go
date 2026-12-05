@@ -91,14 +91,22 @@ func newWithClock(cfg *config.Config, log *slog.Logger, clk clock.Clock) (*Daemo
 		}
 		proc := boot.New(ac)
 		d.procs[ac.Name] = proc
+		var unitDown func(context.Context) (string, bool)
+		if ac.SystemdUnit != "" {
+			unit := ac.SystemdUnit
+			unitDown = func(ctx context.Context) (string, bool) {
+				return boot.SystemdUnitDown(ctx, unit)
+			}
+		}
 		d.all = append(d.all, app.New(ac, app.Deps{
-			Clock:   clk,
-			Process: proc,
-			Gate:    gate,
-			Notify:  d.sig.Notify,
-			Persist: d.persist,
-			OnStop:  d.recordPeak,
-			Log:     log,
+			Clock:    clk,
+			Process:  proc,
+			Gate:     gate,
+			Notify:   d.sig.Notify,
+			Persist:  d.persist,
+			OnStop:   d.recordPeak,
+			UnitDown: unitDown,
+			Log:      log,
 		}, o))
 	}
 	d.stopOrder = wireDependencies(d.all)
