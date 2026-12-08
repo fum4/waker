@@ -33,6 +33,8 @@ With [`pages: bare`](configuration.md#pages-per-app-or-in-defaults), every page 
 
 **Connection cap:** each app's listener accepts at most 64 concurrent connections. Beyond that, a connection gets an immediate 503 `{"state":"busy"}` (with `pages: bare`, the 503 alone).
 
+**Forwarded headers:** waker sets `X-Forwarded-For`, `X-Forwarded-Host`, and `X-Forwarded-Proto` on every forwarded request. When the immediate peer is loopback (`127.0.0.0/8` or `::1` — a local TLS proxy such as `cloudflared`, Tailscale Serve, nginx, or Caddy), incoming `X-Forwarded-For` (with our peer appended), `X-Forwarded-Host`, and `X-Forwarded-Proto` are preserved so apps see the visitor's real IP and scheme. Non-loopback peers are untrusted and have any incoming `X-Forwarded-*` headers stripped and overwritten.
+
 ## States
 
 `state` is what visitors and `waker status` see. The first match wins:

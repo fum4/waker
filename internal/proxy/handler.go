@@ -14,6 +14,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httputil"
+	"net/netip"
 	"net/url"
 	"strings"
 	"time"
@@ -29,6 +30,40 @@ const ReservedPrefix = "/__waker/"
 
 // UpstreamDialTimeout bounds connecting to the app.
 const UpstreamDialTimeout = 5 * time.Second
+
+// setForwardedHeaders populates X-Forwarded-{For,Host,Proto}. When the peer is
+// loopback (a local reverse proxy such as cloudflared, Tailscale Serve, nginx,
+// or Caddy), incoming headers are preserved and our peer is appended to
+// X-Forwarded-For. Non-loopback peers are untrusted: ReverseProxy already
+// stripped their X-Forwarded-* headers, and pr.SetXForwarded writes fresh ones.
+func setForwardedHeaders(pr *httputil.ProxyRequest) {
+	if !isLoopbackPeer(pr.In.RemoteAddr) {
+		pr.SetXForwarded()
+		return
+	}
+	if xff := pr.In.Header["X-Forwarded-For"]; len(xff) > 0 {
+		pr.Out.Header["X-Forwarded-For"] = append([]string(nil), xff...)
+	}
+	pr.SetXForwarded()
+	if xfh := pr.In.Header.Get("X-Forwarded-Host"); xfh != "" {
+		pr.Out.Header.Set("X-Forwarded-Host", xfh)
+	}
+	if xfp := pr.In.Header.Get("X-Forwarded-Proto"); xfp != "" {
+		pr.Out.Header.Set("X-Forwarded-Proto", xfp)
+	}
+}
+
+func isLoopbackPeer(remoteAddr string) bool {
+	if ap, err := netip.ParseAddrPort(remoteAddr); err == nil {
+		return ap.Addr().Unmap().IsLoopback()
+	}
+	host, _, err := net.SplitHostPort(remoteAddr)
+	if err != nil {
+		host = remoteAddr
+	}
+	addr, err := netip.ParseAddr(host)
+	return err == nil && addr.Unmap().IsLoopback()
+}
 
 // Handler fronts one app.
 type Handler struct {
@@ -56,7 +91,7 @@ func New(a *app.App, p *pages.Pages, log *slog.Logger) (*Handler, error) {
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.SetURL(target)
 			pr.Out.Host = pr.In.Host // the app sees the visitor's Host
-			pr.SetXForwarded()
+			setForwardedHeaders(pr)
 			if v, _ := pr.In.Context().Value(pageLoadKey{}).(bool); v {
 				pr.Out.Header.Set("Accept-Encoding", "identity") // so the page can be injected
 			}
