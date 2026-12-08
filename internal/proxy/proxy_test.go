@@ -6,6 +6,8 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httputil"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -240,4 +242,102 @@ func TestASlowRequestIsInFlightUntilItEnds(t *testing.T) {
 	// The client has the body before the proxy's handler returns and ends
 	// the request, so wait for the count to drop rather than read it once.
 	l.waitInflight(t, 0)
+}
+
+func TestLoopbackProxyPreservesForwardedHeaders(t *testing.T) {
+	l := newLive(t, nil)
+	l.app.Wake(t.Context())
+	l.waitUp(t)
+	e := rawEcho(t, l, "GET /headers HTTP/1.1\r\nHost: app.example.test\r\n"+
+		"X-Forwarded-For: 100.64.0.5\r\n"+
+		"X-Forwarded-Proto: https\r\n"+
+		"X-Forwarded-Host: public.example.test\r\n"+
+		"Connection: close\r\n\r\n")
+	if got := e.values("x-forwarded-for"); len(got) != 1 || got[0] != "100.64.0.5, 127.0.0.1" {
+		t.Errorf("X-Forwarded-For = %v, want [100.64.0.5, 127.0.0.1]", got)
+	}
+	if got := e.values("x-forwarded-proto"); len(got) != 1 || got[0] != "https" {
+		t.Errorf("X-Forwarded-Proto = %v, want [https]", got)
+	}
+	if got := e.values("x-forwarded-host"); len(got) != 1 || got[0] != "public.example.test" {
+		t.Errorf("X-Forwarded-Host = %v, want [public.example.test]", got)
+	}
+}
+
+func TestSetForwardedHeadersTrustsOnlyLoopbackPeers(t *testing.T) {
+	target, _ := url.Parse("http://127.0.0.1:9999")
+	run := func(remoteAddr string, inHeaders http.Header) http.Header {
+		in, _ := http.NewRequest("GET", "http://app.example.test/", nil)
+		in.RemoteAddr = remoteAddr
+		in.Host = "app.example.test"
+		in.Header = inHeaders
+		out := in.Clone(t.Context())
+		// Match httputil.ReverseProxy's pre-Rewrite strip of incoming X-Forwarded-*.
+		out.Header.Del("X-Forwarded-For")
+		out.Header.Del("X-Forwarded-Host")
+		out.Header.Del("X-Forwarded-Proto")
+		pr := &httputil.ProxyRequest{In: in, Out: out}
+		pr.SetURL(target)
+		pr.Out.Host = pr.In.Host
+		setForwardedHeaders(pr)
+		return pr.Out.Header
+	}
+
+	t.Run("non-loopback IPv4 cannot spoof", func(t *testing.T) {
+		h := run("203.0.113.9:54321", http.Header{
+			"X-Forwarded-For":   {"1.2.3.4"},
+			"X-Forwarded-Proto": {"https"},
+			"X-Forwarded-Host":  {"evil.example"},
+		})
+		if got := h.Get("X-Forwarded-For"); got != "203.0.113.9" {
+			t.Errorf("X-Forwarded-For = %q, want 203.0.113.9", got)
+		}
+		if got := h.Get("X-Forwarded-Proto"); got != "http" {
+			t.Errorf("X-Forwarded-Proto = %q, want http", got)
+		}
+		if got := h.Get("X-Forwarded-Host"); got != "app.example.test" {
+			t.Errorf("X-Forwarded-Host = %q, want app.example.test", got)
+		}
+	})
+
+	t.Run("non-loopback IPv6 cannot spoof", func(t *testing.T) {
+		h := run("[2001:db8::1]:54321", http.Header{
+			"X-Forwarded-For":   {"1.2.3.4"},
+			"X-Forwarded-Proto": {"https"},
+		})
+		if got := h.Get("X-Forwarded-For"); got != "2001:db8::1" {
+			t.Errorf("X-Forwarded-For = %q, want 2001:db8::1", got)
+		}
+		if got := h.Get("X-Forwarded-Proto"); got != "http" {
+			t.Errorf("X-Forwarded-Proto = %q, want http", got)
+		}
+	})
+
+	t.Run("IPv6 and IPv4-mapped loopback preserve headers", func(t *testing.T) {
+		for _, peer := range []string{"[::1]:54321", "[::ffff:127.0.0.1]:54321"} {
+			h := run(peer, http.Header{
+				"X-Forwarded-For":   {"100.64.0.5"},
+				"X-Forwarded-Proto": {"https"},
+			})
+			if !strings.HasPrefix(h.Get("X-Forwarded-For"), "100.64.0.5, ") {
+				t.Errorf("%s: X-Forwarded-For = %q", peer, h.Get("X-Forwarded-For"))
+			}
+			if got := h.Get("X-Forwarded-Proto"); got != "https" {
+				t.Errorf("%s: X-Forwarded-Proto = %q, want https", peer, got)
+			}
+			if got := h.Get("X-Forwarded-Host"); got != "app.example.test" {
+				t.Errorf("%s: X-Forwarded-Host = %q, want app.example.test", peer, got)
+			}
+		}
+	})
+
+	t.Run("loopback without incoming X-Forwarded-Proto defaults to http", func(t *testing.T) {
+		h := run("127.0.0.1:54321", http.Header{})
+		if got := h.Get("X-Forwarded-For"); got != "127.0.0.1" {
+			t.Errorf("X-Forwarded-For = %q, want 127.0.0.1", got)
+		}
+		if got := h.Get("X-Forwarded-Proto"); got != "http" {
+			t.Errorf("X-Forwarded-Proto = %q, want http", got)
+		}
+	})
 }

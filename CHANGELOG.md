@@ -4,7 +4,10 @@ All notable changes to waker. The format follows [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-08
+
 ### Fixed
+- Preserve incoming `X-Forwarded-For` (appending our peer), `X-Forwarded-Host`, and `X-Forwarded-Proto` when the immediate peer is loopback (e.g. `cloudflared`, Tailscale Serve, nginx, or Caddy), while still stripping and overwriting `X-Forwarded-*` from untrusted non-loopback peers.
 - When a `start` command exits 0 (handed off to systemd) and `systemd_unit` is configured, waker now checks the unit's state during the boot health-poll loop and fails the boot immediately if the unit is `failed` or `inactive`, instead of staying on "Powering up the servers" until `boot_timeout` expires.
 
 ## [0.4.1] - 2026-10-31
