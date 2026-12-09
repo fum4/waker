@@ -4,6 +4,11 @@ All notable changes to waker. The format follows [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+### Fixed
+- A request that found the app unhealthy while the process group waker started was still alive (a supervisor restarting its app in place) started a second copy and lost track of the first, so later idle stops killed nothing and the app never slept. waker now never starts over a running group: the boot waits for health under the usual timeouts, and starts afresh only if the group dies. `start` itself refuses while the previous group runs.
+- A failed stop (the `stop` command failed, or the group survived SIGKILL) was logged and never retried. The app now stays counted as started and its idle clock re-arms, so the idle loop tries again after another `idle`; a surviving group stays tracked so the retry signals it again.
+- `waker status` showed `idle stop in 0s` for an on-demand app that was still up after its idle stop, when no stop was pending. It now shows a countdown only for a stop that is actually pending, and `no idle stop pending (clock re-arms on the next request)` otherwise (`--json`: `idle_unarmed`).
+
 ## [0.5.1] - 2026-12-08
 
 ### Fixed

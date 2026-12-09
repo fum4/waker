@@ -36,6 +36,9 @@ func renderStatus(w io.Writer, s app.Snapshot, now time.Time) {
 	if s.IdleIn != nil {
 		act += " · idle stop in " + ago(s.IdleIn.D())
 	}
+	if s.IdleUnarmed {
+		act += " · no idle stop pending (clock re-arms on the next request)"
+	}
 	if !worker {
 		line(w, "activity", act)
 	}

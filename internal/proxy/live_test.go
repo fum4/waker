@@ -69,6 +69,12 @@ func (p *liveProcess) Start() (<-chan error, error) {
 	return make(chan error), nil
 }
 
+func (p *liveProcess) Running() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.srv != nil
+}
+
 func (p *liveProcess) Healthy(ctx context.Context) bool {
 	c, err := net.DialTimeout("tcp", p.addr, time.Second)
 	if err != nil {

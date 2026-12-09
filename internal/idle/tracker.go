@@ -95,14 +95,6 @@ func (t *Tracker) LastActivity() time.Time {
 	return t.last
 }
 
-// IdleIn returns how long until idle expires (negative once passed),
-// ignoring arming and in-flight requests.
-func (t *Tracker) IdleIn(idle time.Duration) time.Duration {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	return idle - t.clock.Now().Sub(t.last)
-}
-
 // DeadlineIn returns the time left before an idle stop is due, clamped at 0.
 // ok is false when no stop is pending: disarmed, or a request is in flight.
 func (t *Tracker) DeadlineIn(idle time.Duration) (left time.Duration, ok bool) {

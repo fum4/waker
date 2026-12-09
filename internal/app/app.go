@@ -39,6 +39,9 @@ const BootRetryCooldown = 120 * time.Second
 type Process interface {
 	// Start launches the start command; the channel yields its exit once.
 	Start() (<-chan error, error)
+	// Running reports whether the started process group is still alive,
+	// healthy or not; while it is, the app is never started again.
+	Running() bool
 	Healthy(ctx context.Context) bool
 	Stop(ctx context.Context) error
 }

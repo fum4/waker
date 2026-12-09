@@ -32,6 +32,11 @@ type fakeProcess struct {
 	probes    int
 	probeWait time.Duration
 	onStart   func() // runs first in Start, unlocked
+	// running is the started process group being alive (Start sets it
+	// unless the command fails or hands off; Stop clears it unless stopErr).
+	running bool
+	stopErr error
+	onProbe func(n int) // runs first in Healthy with the probe count, unlocked
 }
 
 func newFake() *fakeProcess { return &fakeProcess{comesUp: true} }
@@ -60,6 +65,7 @@ func (f *fakeProcess) Start() (<-chan error, error) {
 		exit <- f.exitErr
 	} else {
 		f.up = f.comesUp
+		f.running = !f.handedOff
 		if f.handedOff {
 			exit <- nil
 			close(exit)
@@ -68,11 +74,19 @@ func (f *fakeProcess) Start() (<-chan error, error) {
 	return exit, nil
 }
 
+func (f *fakeProcess) Running() bool { f.mu.Lock(); defer f.mu.Unlock(); return f.running }
+
+// setRunning simulates the started group dying (false) without a stop.
+func (f *fakeProcess) setRunning(r bool) { f.mu.Lock(); f.running = r; f.mu.Unlock() }
+
 func (f *fakeProcess) Healthy(context.Context) bool {
 	f.mu.Lock()
 	f.probes++
-	wait := f.probeWait
+	wait, n, onProbe := f.probeWait, f.probes, f.onProbe
 	f.mu.Unlock()
+	if onProbe != nil {
+		onProbe(n)
+	}
 	time.Sleep(wait)
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -94,7 +108,10 @@ func (f *fakeProcess) Stop(context.Context) error {
 	defer f.mu.Unlock()
 	f.inStop = false
 	f.runs = append(f.runs, "stop")
-	f.up = false
+	if f.stopErr != nil {
+		return f.stopErr
+	}
+	f.up, f.running = false, false
 	return nil
 }
 
