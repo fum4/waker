@@ -6,7 +6,7 @@ waker reads one YAML file. It takes the first of these that is set:
 2. `$WAKER_CONFIG`;
 3. `./waker.yaml`.
 
-Unknown keys are errors, so typos fail loudly. `waker check` validates the file and reports every problem at once, each with its field path, e.g. `apps[1] (api).priority: 12 must be a number from 1 to 10`. A bad value inherited from `defaults` is reported once, at its real path (`defaults.idle: must be positive`). `waker check --effective` prints the resolved `service:` and `update:` blocks and every app's resolved config, defaults applied. Relative paths (`state_dir`, `control_socket`, `branding.logo`, `pages.*`, `cwd`) resolve against the config file's directory, and `~/` is expanded.
+Unknown keys are errors, so typos fail loudly. `waker check` validates the file and reports every problem at once, each with its field path, e.g. `apps[1] (api).priority: 12 must be a number from 1 to 10`. A bad value inherited from `defaults` is reported once, at its real path (`defaults.idle: must be positive`). `waker check --effective` prints `trust_forwarded_headers`, the resolved `service:` and `update:` blocks and every app's resolved config, defaults applied. Relative paths (`state_dir`, `control_socket`, `branding.logo`, `pages.*`, `cwd`) resolve against the config file's directory, and `~/` is expanded.
 
 **Sizes** are written like `512MiB`, `2GiB` or `768M`. A unit is required, and the single-letter units are binary too (`1G` = `1GiB`). **Durations** are Go durations: `10s`, `5m`, `1h30m`.
 
@@ -16,6 +16,7 @@ Unknown keys are errors, so typos fail loudly. `waker check` validates the file 
 |---|---|---|
 | `state_dir` | `$XDG_STATE_HOME/waker`, else `~/.local/state/waker` | Holds `modes.json` (runtime mode overrides), `peaks.json` (learned memory peaks), `self-heal.json` (when serve last rewrote its unit) and `update.json` (the last release check). Created 0700. |
 | `control_socket` | `$WAKER_CONTROL_SOCKET`, else `$XDG_RUNTIME_DIR/waker/control.sock`, else `<state_dir>/control.sock` | The CLI's unix socket. Its directory is 0700 and the socket 0600. A `--system` service listens on `/run/waker/control.sock` (its `RuntimeDirectory`, via `WAKER_CONTROL_SOCKET`); when the file leaves this key out and nothing listens on the default, the CLI falls back to that socket, and `waker status` ends with the one it used. |
+| `trust_forwarded_headers` | `false` | Whether incoming `X-Forwarded-For`, `X-Forwarded-Host` and `X-Forwarded-Proto` are kept. `false`: waker ignores them and writes its own from the request (the peer's address, the `Host`, `http`). `true`: when the immediate peer is loopback, waker keeps them and appends the peer to `X-Forwarded-For`; a non-loopback peer is never trusted. Turn it on only when every loopback client is a reverse proxy that sets these headers itself and drops what the visitor sent; a proxy that passes the visitor's own through (`cloudflared` does) makes them client-controlled ([behaviour § Forwarded headers](behaviour.md#forwarded-headers)). |
 | `resources` | see below | Memory policy. |
 | `service` | see below | How `waker service install` runs waker. |
 | `update` | see below | Whether waker looks for newer releases. |
@@ -28,7 +29,7 @@ waker reads the file once, at start. There is no file watch and no SIGHUP.
 
 | What you change | Applies |
 |---|---|
-| any app key, `defaults`, `resources`, `state_dir`, `control_socket`, `update` | at waker's next start: `waker restart`, `systemctl --user restart waker`, a crash restart, a reboot |
+| any app key, `defaults`, `resources`, `state_dir`, `control_socket`, `trust_forwarded_headers`, `update` | at waker's next start: `waker restart`, `systemctl --user restart waker`, a crash restart, a reboot |
 | `service:` | at waker's next start, the same way: on start, waker rewrites a stale unit it wrote and reloads systemd, then exits once so the supervisor restarts it when `path`, `env` or `user` changed ([README § As a service](../README.md#as-a-service), "Changing it", says when it can't and logs the command instead). `waker restart` does it at once. On launchd, only `waker restart` (or `waker service install`) applies it. Until then, `waker check`, `waker status` and waker's startup log warn that the installed unit differs, with the command to run. |
 | an app's mode or idle, at runtime | at once: `waker mode` / `waker reset` talk to the running daemon, and the override outlives restarts until reset |
 

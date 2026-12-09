@@ -118,6 +118,12 @@ func newLive(t *testing.T, mutate func(*config.App)) *live {
 
 func newLiveProc(t *testing.T, mutate func(*config.App), setup func(*liveProcess)) *live {
 	t.Helper()
+	return newLiveTrust(t, false, mutate, setup)
+}
+
+// newLiveTrust is newLiveProc with the instance's trust_forwarded_headers.
+func newLiveTrust(t *testing.T, trust bool, mutate func(*config.App), setup func(*liveProcess)) *live {
+	t.Helper()
 	upstream := freeAddr(t)
 	cfg, err := config.Parse([]byte("apps: [{name: shop, listen: '127.0.0.1:1', upstream: 'http://" + upstream + "', start: [x], idle_ignore: [/poll]}]"))
 	if err != nil {
@@ -135,7 +141,7 @@ func newLiveProc(t *testing.T, mutate func(*config.App), setup func(*liveProcess
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := New(a, pg, log)
+	h, err := New(a, pg, trust, log)
 	if err != nil {
 		t.Fatal(err)
 	}

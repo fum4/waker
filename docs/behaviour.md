@@ -33,7 +33,16 @@ With [`pages: bare`](configuration.md#pages-per-app-or-in-defaults), every page 
 
 **Connection cap:** each app's listener accepts at most 64 concurrent connections. Beyond that, a connection gets an immediate 503 `{"state":"busy"}` (with `pages: bare`, the 503 alone).
 
-**Forwarded headers:** waker sets `X-Forwarded-For`, `X-Forwarded-Host`, and `X-Forwarded-Proto` on every forwarded request. When the immediate peer is loopback (`127.0.0.0/8` or `::1` — a local TLS proxy such as `cloudflared`, Tailscale Serve, nginx, or Caddy), incoming `X-Forwarded-For` (with our peer appended), `X-Forwarded-Host`, and `X-Forwarded-Proto` are preserved so apps see the visitor's real IP and scheme. Non-loopback peers are untrusted and have any incoming `X-Forwarded-*` headers stripped and overwritten.
+## Forwarded headers
+
+waker sets `X-Forwarded-For`, `X-Forwarded-Host` and `X-Forwarded-Proto` on every forwarded request, a held request's second forward included (the peer is appended once). The app always sees the visitor's `Host` header itself.
+
+- **By default** (`trust_forwarded_headers: false`), incoming `X-Forwarded-*` are dropped whoever sent them, and waker writes its own: `X-Forwarded-For` is the peer's address, `X-Forwarded-Host` the request's `Host`, `X-Forwarded-Proto` `http`. Behind a local proxy, the app then sees the proxy's address (`127.0.0.1`) and `http`.
+- **With `trust_forwarded_headers: true`**, when the immediate peer is loopback (`127.0.0.0/8`, `::1`, or IPv4-mapped loopback), the incoming headers are kept: `X-Forwarded-For` with the peer appended, `X-Forwarded-Host` and `X-Forwarded-Proto` as sent (waker's own when absent). A non-loopback peer is never trusted.
+
+Turn trust on only when **every** loopback client of the listener is a reverse proxy that sets these headers itself and discards the visitor's, such as Tailscale Serve, or nginx/Caddy configured to overwrite them. A proxy that passes the visitor's own headers through makes them client-controlled: `cloudflared` forwards whatever the client sent, so behind a public tunnel a visitor could pick the `X-Forwarded-Host` (host-header injection into redirects, links, cookies) and `X-Forwarded-Proto` your app sees. Leave trust off there.
+
+**`X-Forwarded-For` is a chain, and its leftmost entry is whatever the first client wrote.** Behind any proxy, only the entries appended by proxies you trust are reliable: read the address from the right (the entry before waker's peer), or from a header your proxy sets and the client can't (e.g. `Cf-Connecting-Ip`), never the leftmost one.
 
 ## States
 

@@ -31,13 +31,16 @@ const ReservedPrefix = "/__waker/"
 // UpstreamDialTimeout bounds connecting to the app.
 const UpstreamDialTimeout = 5 * time.Second
 
-// setForwardedHeaders populates X-Forwarded-{For,Host,Proto}. When the peer is
-// loopback (a local reverse proxy such as cloudflared, Tailscale Serve, nginx,
-// or Caddy), incoming headers are preserved and our peer is appended to
-// X-Forwarded-For. Non-loopback peers are untrusted: ReverseProxy already
-// stripped their X-Forwarded-* headers, and pr.SetXForwarded writes fresh ones.
-func setForwardedHeaders(pr *httputil.ProxyRequest) {
-	if !isLoopbackPeer(pr.In.RemoteAddr) {
+// setForwardedHeaders populates X-Forwarded-{For,Host,Proto}. ReverseProxy
+// has already stripped the incoming ones from pr.Out. By default (trust
+// false) pr.SetXForwarded writes fresh ones from the request: the peer's
+// address, its Host and http. Only with trust_forwarded_headers and a
+// loopback peer (a local reverse proxy such as cloudflared, Tailscale Serve,
+// nginx, or Caddy) are the incoming headers kept, our peer appended to
+// X-Forwarded-For. Trust is opt-in because a proxy that passes the client's
+// own X-Forwarded-Host through (cloudflared does) makes it client-controlled.
+func setForwardedHeaders(pr *httputil.ProxyRequest, trust bool) {
+	if !trust || !isLoopbackPeer(pr.In.RemoteAddr) {
 		pr.SetXForwarded()
 		return
 	}
@@ -76,8 +79,15 @@ type Handler struct {
 
 type retriedKey struct{}
 
-// New builds the handler for a.
-func New(a *app.App, p *pages.Pages, log *slog.Logger) (*Handler, error) {
+// incomingKey holds the visitor's request as the handler received it. The
+// ErrorHandler is given ReverseProxy's outgoing copy, whose X-Forwarded-*
+// were already rewritten: a retry must start again from the original, or
+// the peer is appended to X-Forwarded-For twice.
+type incomingKey struct{}
+
+// New builds the handler for a. trustForwarded is the instance's
+// trust_forwarded_headers.
+func New(a *app.App, p *pages.Pages, trustForwarded bool, log *slog.Logger) (*Handler, error) {
 	cfg := a.Config()
 	target, err := url.Parse(cfg.Upstream)
 	if err != nil {
@@ -91,7 +101,7 @@ func New(a *app.App, p *pages.Pages, log *slog.Logger) (*Handler, error) {
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.SetURL(target)
 			pr.Out.Host = pr.In.Host // the app sees the visitor's Host
-			setForwardedHeaders(pr)
+			setForwardedHeaders(pr, trustForwarded)
 			if v, _ := pr.In.Context().Value(pageLoadKey{}).(bool); v {
 				pr.Out.Header.Set("Accept-Encoding", "identity") // so the page can be injected
 			}
@@ -137,6 +147,7 @@ func (h *Handler) forward(w http.ResponseWriter, r *http.Request, retried bool) 
 		r.Body = &replayableBody{rc: r.Body}
 	}
 	ctx := context.WithValue(r.Context(), retriedKey{}, retried)
+	ctx = context.WithValue(ctx, incomingKey{}, r)
 	if h.isPageLoad(r) {
 		ctx = markPageLoad(ctx)
 	}
@@ -147,6 +158,9 @@ func (h *Handler) forward(w http.ResponseWriter, r *http.Request, retried bool) 
 // means the app is down: wake it (unless the path is ignored) and answer
 // with its state; it may have just come up, then forward once more.
 func (h *Handler) upstreamError(w http.ResponseWriter, r *http.Request, err error) {
+	if in, ok := r.Context().Value(incomingKey{}).(*http.Request); ok {
+		r = in.WithContext(r.Context())
+	}
 	var op *net.OpError
 	if !errors.As(err, &op) || op.Op != "dial" {
 		if !errors.Is(err, context.Canceled) {
