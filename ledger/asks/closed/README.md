@@ -1,4 +1,4 @@
-# Closed asks
+# Closed asks (frozen)
 
-Answered or withdrawn asks, moved here with `git mv` and a `closed: <decision stem>` line. History, not
-a queue. Rule: cerebro plan § 8.7.
+Frozen history, imported into cerebro's archive DB on 2026-12-09 ([../README.md](../README.md)).
+A file with `closed: cerebro-ask-<id>` was still open then: it is open in cerebro, not here.
