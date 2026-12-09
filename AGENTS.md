@@ -17,13 +17,15 @@ rules (devbox `agents/AGENTS.md`). This repo is **public**: GitHub Actions is it
 | Cut a release | [README.md § Status](README.md#status), `.github/workflows/release.yml` | A `v*` tag publishes; fum4/releases signs and serves it |
 | Change the repo ruleset | [infra/github/README.md](infra/github/README.md) | The required checks are declared as code there |
 | Run the checks | [README.md § Status](README.md#status) | CI is the gate; `mise run pre-push` / `pre-merge` are fast local feedback |
-| File a follow-up or an idea | [ledger/backlog.md](ledger/backlog.md), [ledger/ideas.md](ledger/ideas.md) | `## <title> · <YYYY-MM-DD> · S\|M\|L`; owner asks are files in `ledger/asks/` |
+| File a follow-up or an idea | [ledger/backlog.md](ledger/backlog.md), [ledger/ideas.md](ledger/ideas.md) | `## <title> · <YYYY-MM-DD> · S\|M\|L`; owner asks: `cerebro ask new` |
 
 ## Asks and decisions
 
 About to ask the owner anything, just chose between options, or just heard a decision → the
-`cerebro-ledger` skill: it's a file in the repo (`ledger/asks/`, `docs/decisions/log/`), not a
-chat message, even if the skill didn't fire.
+`cerebro-ledger` skill: record it in cerebro (`cerebro ask new`, `cerebro ask answer`,
+`cerebro decide`, or the cerebro MCP tools), never as a file and never only in chat, even if the
+skill didn't fire. `ledger/asks/` and `docs/decisions/log/` are frozen history (imported
+2026-12-09).
 
 ## Merging
 
