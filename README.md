@@ -74,6 +74,7 @@ Each key below shows its default in the comment; leave out any key you don't cha
 # ── top level ────────────────────────────────────────────────────────────
 state_dir: ~/.local/state/waker     # default $XDG_STATE_HOME/waker, else ~/.local/state/waker
 control_socket: ~/.local/state/waker/control.sock # default $WAKER_CONTROL_SOCKET, else $XDG_RUNTIME_DIR/waker/control.sock, else <state_dir>/control.sock
+trust_forwarded_headers: false      # default false · true: keep X-Forwarded-* from a loopback proxy you trust
 
 # ── defaults: any apps[] key except name, listen, upstream, start, stop ──
 defaults:                           # default: none · app value > defaults > built-in
@@ -171,6 +172,7 @@ Sizes take a unit (`512MiB`, `2GiB`, `768M`; `0` needs none). Durations are Go d
 |---|---|---|
 | `state_dir` | `$XDG_STATE_HOME/waker`, else `~/.local/state/waker` | Runtime mode overrides, learned memory peaks, the last release check. |
 | `control_socket` | `$WAKER_CONTROL_SOCKET`, else `$XDG_RUNTIME_DIR/waker/control.sock`, else `<state_dir>/control.sock` | The CLI's unix socket ([`--system`](#as-a-service): `/run/waker/control.sock`). |
+| `trust_forwarded_headers` | `false` | `true`: keep the `X-Forwarded-For`/`Host`/`Proto` a loopback reverse proxy sends. Off, waker writes its own and ignores incoming ones ([Proxy](#what-it-does)). |
 | `resources` | see below | Memory policy. |
 | `service` | see above | How [`waker service install`](#as-a-service) runs waker: `restart`, `path`, `system`, `start`, `env`, `user`. Applied at waker's next start, however it restarts ([Changing it](#as-a-service)). |
 | `update` | see above | `check`: look for a newer release once a day; `auto`: install it at serve's start, with rollback ([Updating](#updating)). |
@@ -362,7 +364,7 @@ systemctl --user try-restart waker    # or `start`, to bring it up now
 | **Schedules** | `schedule: [{cron: "0 9 * * 1-5", for: 9h}]` keeps an app on during working hours, whatever its mode, and hands it back to its mode after. |
 | **Defaults** | A `defaults:` block sets any per-app key once; apps override it. `waker check --effective` prints what each app ends up with. |
 | **Pages** | starting, offline, busy, failed and down. They have a dark design, embedded font, your logo and accent colour, an optional contact link, and make no external requests. They are `noindex` and never cached. Visitors only ever learn their app's state. Swap any of them for your own HTML file (the starting page still opens the app by itself, via `/__waker/wait.js`), or go `bare` (status and headers only). |
-| **Proxy** | Streams both ways (full duplex). Handles hop-by-hop headers correctly, keeps multi-value headers, and tunnels WebSocket upgrades. `/__waker/*` is reserved and never forwarded. |
+| **Proxy** | Streams both ways (full duplex). Handles hop-by-hop headers correctly, keeps multi-value headers, and tunnels WebSocket upgrades. `/__waker/*` is reserved and never forwarded. Sets `X-Forwarded-For`/`Host`/`Proto` from the request and ignores incoming ones; behind a local proxy that sets them (Tailscale Serve, nginx, Caddy) and strips the client's, `trust_forwarded_headers: true` keeps them so the app sees the visitor's address, host and scheme ([details](docs/behaviour.md#forwarded-headers)). |
 | **Control** | A unix socket readable only by waker's user (0600 in a 0700 dir). There is no network admin surface. |
 
 ### All traffic must go through waker

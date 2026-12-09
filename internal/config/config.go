@@ -49,8 +49,14 @@ type Config struct {
 	// StateDir holds mode overrides and learned memory peaks.
 	StateDir string `yaml:"state_dir"`
 	// ControlSocket is the unix socket the CLI talks to.
-	ControlSocket string    `yaml:"control_socket"`
-	Resources     Resources `yaml:"resources"`
+	ControlSocket string `yaml:"control_socket"`
+	// TrustForwardedHeaders keeps the X-Forwarded-For/Host/Proto that a
+	// loopback peer (a local reverse proxy) sends. Off (the default), waker
+	// ignores incoming ones and writes its own from the request: a proxy
+	// that passes the client's headers through would otherwise let any
+	// client choose the Host and scheme the app sees.
+	TrustForwardedHeaders bool      `yaml:"trust_forwarded_headers"`
+	Resources             Resources `yaml:"resources"`
 	// Service is how `waker service install` runs waker.
 	Service Service `yaml:"service"`
 	// Update is how waker looks for (and installs) new releases.

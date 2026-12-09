@@ -4,10 +4,14 @@ All notable changes to waker. The format follows [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+### Security
+- **Breaking (from 0.5.1):** forwarded-header trust is now opt-in, with the new top-level `trust_forwarded_headers` (default `false`). 0.5.1 kept a loopback peer's `X-Forwarded-Host` and `X-Forwarded-Proto`, but `cloudflared` (a loopback peer) passes the client's own through, so behind a public tunnel any visitor chose the host and scheme the app saw (host-header injection). Off, waker ignores incoming `X-Forwarded-*` and writes its own from the request, as before 0.5.1. Set `trust_forwarded_headers: true` behind a local proxy that sets these headers itself and drops the client's (e.g. Tailscale Serve) to get 0.5.1's behaviour back. The docs now say that the leftmost `X-Forwarded-For` entry is client-spoofable behind any proxy.
+
 ### Fixed
 - A request that found the app unhealthy while the process group waker started was still alive (a supervisor restarting its app in place) started a second copy and lost track of the first, so later idle stops killed nothing and the app never slept. waker now never starts over a running group: the boot waits for health under the usual timeouts, and starts afresh only if the group dies. `start` itself refuses while the previous group runs.
 - A failed stop (the `stop` command failed, or the group survived SIGKILL) was logged and never retried. The app now stays counted as started and its idle clock re-arms, so the idle loop tries again after another `idle`; a surviving group stays tracked so the retry signals it again.
 - `waker status` showed `idle stop in 0s` for an on-demand app that was still up after its idle stop, when no stop was pending. It now shows a countdown only for a stop that is actually pending, and `no idle stop pending (clock re-arms on the next request)` otherwise (`--json`: `idle_unarmed`).
+- A held request (or any request retried after waking the app) had waker's peer appended to `X-Forwarded-For` twice (`client, 127.0.0.1, 127.0.0.1`): the retry started from the already-rewritten outgoing request. It now starts from the visitor's original request.
 
 ## [0.5.1] - 2026-12-08
 

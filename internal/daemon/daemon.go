@@ -168,7 +168,7 @@ func (d *Daemon) listen() []*http.Server {
 			d.skipped[ac.Name] = err.Error()
 			continue
 		}
-		h, err := proxy.New(a, d.pages[ac.Name], d.log)
+		h, err := proxy.New(a, d.pages[ac.Name], d.cfg.TrustForwardedHeaders, d.log)
 		if err != nil {
 			ln.Close()
 			d.skipped[ac.Name] = err.Error()

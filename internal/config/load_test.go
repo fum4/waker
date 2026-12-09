@@ -202,3 +202,24 @@ func TestBareOnOffAndTheBooleanHint(t *testing.T) {
 		}
 	}
 }
+
+func TestTrustForwardedHeadersDefaultsOff(t *testing.T) {
+	cfg, err := Load(writeConfig(t, minimal))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.TrustForwardedHeaders {
+		t.Fatal("trust_forwarded_headers defaults on")
+	}
+	cfg, err = Load(writeConfig(t, "trust_forwarded_headers: true\n"+minimal))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.TrustForwardedHeaders {
+		t.Fatal("trust_forwarded_headers: true not read")
+	}
+	out, err := cfg.EffectiveYAML()
+	if err != nil || !strings.HasPrefix(string(out), "trust_forwarded_headers: true\n") {
+		t.Fatalf("effective = %q, %v", out, err)
+	}
+}
