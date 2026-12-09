@@ -48,6 +48,22 @@ func TestRenderStatus(t *testing.T) {
 	}
 }
 
+func TestRenderStatusWithNoIdleStopPending(t *testing.T) {
+	now := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
+	s := app.Snapshot{
+		Name: "shop", Listen: "127.0.0.1:8080", Upstream: "http://127.0.0.1:3000",
+		Mode: config.ModeOnDemand, Idle: config.Duration(10 * time.Second), DeclaredMode: config.ModeOnDemand,
+		DeclaredIdle: config.Duration(10 * time.Second), State: app.Up, LastActivity: now.Add(-time.Minute),
+		IdleUnarmed: true,
+	}
+	var buf bytes.Buffer
+	renderStatus(&buf, s, now)
+	want := "  activity:  60s ago · no idle stop pending (clock re-arms on the next request)\n"
+	if !strings.Contains(buf.String(), want) || strings.Contains(buf.String(), "idle stop in") {
+		t.Errorf("missing %q in:\n%s", want, buf.String())
+	}
+}
+
 func TestRenderDependencies(t *testing.T) {
 	tests := []struct {
 		name      string

@@ -83,8 +83,8 @@ func TestActivityResetsTheClock(t *testing.T) {
 	if tr.Expire(30 * time.Minute) {
 		t.Fatal("expired despite activity")
 	}
-	if got := tr.IdleIn(30 * time.Minute); got != time.Minute {
-		t.Fatalf("IdleIn = %v", got)
+	if left, ok := tr.DeadlineIn(30 * time.Minute); !ok || left != time.Minute {
+		t.Fatalf("DeadlineIn = %v, %v", left, ok)
 	}
 }
 

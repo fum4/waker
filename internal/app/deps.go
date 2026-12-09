@@ -47,7 +47,7 @@ func (a *App) bootAfterDeps() {
 		return
 	}
 	var makeRoom func() bool
-	if a.d.Gate != nil {
+	if a.d.Gate != nil && !a.d.Process.Running() { // as in Wake: a running process holds its memory
 		var ok bool
 		if makeRoom, ok = a.d.Gate.Admit(a); !ok {
 			a.settle(true, "")

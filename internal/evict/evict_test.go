@@ -53,7 +53,9 @@ func (f *proc) Start() (<-chan error, error) {
 	return make(chan error), nil
 }
 
-func (f *proc) Healthy(context.Context) bool {
+func (f *proc) Healthy(context.Context) bool { return f.Running() }
+
+func (f *proc) Running() bool {
 	f.p.mu.Lock()
 	defer f.p.mu.Unlock()
 	_, ok := f.p.running[f.name]

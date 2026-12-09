@@ -47,7 +47,9 @@ func (a *App) Wake(ctx context.Context) State {
 	a.mu.Unlock()
 
 	var makeRoom func() bool
-	if a.d.Gate != nil {
+	// A process still running already holds its memory: no reservation, no
+	// eviction for it (start waits for it rather than starting another).
+	if a.d.Gate != nil && !a.d.Process.Running() {
 		var ok bool
 		if makeRoom, ok = a.d.Gate.Admit(a); !ok {
 			a.mu.Lock()
@@ -141,53 +143,4 @@ func (a *App) settle(busy bool, errMsg string) {
 	if modeOff {
 		a.Stop("mode off")
 	}
-}
-
-// start launches the app and polls health until it answers, the start
-// command fails, or deadline (boot_timeout from the boot's start) passes. It
-// returns an error message or "".
-func (a *App) start(deadline time.Time) (problem string) {
-	a.life.Lock()
-	exit, err := a.d.Process.Start()
-	a.life.Unlock()
-	if err != nil {
-		return err.Error()
-	}
-	defer func() {
-		if a.cfg.Worker() && problem != "" {
-			a.Stop("worker boot failed")
-		}
-	}()
-	ctx := context.Background()
-	for {
-		if a.Healthy(ctx) {
-			return ""
-		}
-		select {
-		case err, ok := <-exit:
-			if ok && err != nil {
-				return fmt.Sprintf("start command exited: %v", err)
-			}
-			exit = nil // exited 0: handed off to a service manager; keep polling
-		default:
-		}
-		if exit == nil && a.d.UnitDown != nil {
-			if reason, down := a.d.UnitDown(ctx); down {
-				return reason
-			}
-		}
-		if !a.d.Clock.Now().Before(deadline) {
-			return fmt.Sprintf("no answer on %s after %s", a.healthTarget(), a.cfg.BootTimeout)
-		}
-		if err := a.d.Clock.Sleep(ctx, a.cfg.Health.Interval.D()); err != nil {
-			return err.Error()
-		}
-	}
-}
-
-func (a *App) healthTarget() string {
-	if a.cfg.Health.Path != "" {
-		return a.cfg.Health.Path
-	}
-	return a.cfg.Health.Command[0]
 }

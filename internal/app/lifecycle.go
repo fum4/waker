@@ -35,7 +35,14 @@ func (a *App) stopCommitted(why string) {
 	a.started = false
 	a.mu.Unlock()
 	if err := a.d.Process.Stop(context.Background()); err != nil {
-		a.d.Log.Warn("stop command failed", "err", err)
+		// It may still be running: count it as started again and re-arm the
+		// idle clock, so the idle loop tries once more after another idle
+		// period instead of never.
+		a.d.Log.Warn("stop failed; retrying after the next idle period", "err", err)
+		a.mu.Lock()
+		a.started = true
+		a.mu.Unlock()
+		a.activity.Touch()
 	}
 }
 

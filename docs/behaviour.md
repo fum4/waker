@@ -47,14 +47,19 @@ With [`pages: bare`](configuration.md#pages-per-app-or-in-defaults), every page 
 6. **asleep:** an on-demand app that isn't running (e.g. after an idle stop); the next request wakes it. Visitors on an `idle_ignore` path get the down page.
 7. **down:** otherwise: an app that should be running (mode `on`, or inside a schedule window) but isn't.
 
-Boots are serialised per app: any number of concurrent requests share one boot. When `start` exits 0 (handed off to a service manager) and `systemd_unit` is configured, waker checks that unit during the health poll and fails the boot immediately if the unit becomes `failed` or `inactive`, rather than waiting for `boot_timeout`. A failed boot answers "failed" for 120 s before a request may retry. Switching an app to `off` while it boots wins: when the boot ends, the app is stopped.
+Boots are serialised per app: any number of concurrent requests share one boot. When `start` exits 0 (handed off to a service manager) and `systemd_unit` is configured, waker checks that unit during the health poll and fails the boot immediately if the unit becomes `failed` or `inactive`, rather than waiting for `boot_timeout`. A failed boot answers "failed" for 120 s before a request may retry.
+
+**One process at a time.** waker never runs `start` while the process group it started before is still alive. A request that finds the app unhealthy while that group still runs (a supervisor restarting its app in place briefly closes the port) starts a boot that only waits for health, under the same `boot_timeout` and `hold_timeout`, without a memory check or eviction. If the group dies during that wait, waker starts the app afresh. A stop therefore always reaches the one group waker started, children restarted in place included.
+
+Switching an app to `off` while it boots wins: when the boot ends, the app is stopped.
 
 ## Idle
 
 - **Arming.** On-demand apps have a deadline: last activity + `idle`. waker's loop sleeps exactly until the nearest deadline, capped at 60 s.
 - **What counts as activity:** forwarded requests (non-ignored paths), measured from the request's **end**. Also heartbeats, the end of a boot, and mode changes.
 - **No deadline** exists while a request is in flight (long downloads and open WebSockets keep the app up), while the app boots, or while a [dependent](#dependencies) is up. An app inside a [schedule](#schedules) window has none either: it is `on`.
-- **The stop fires once**, then stays disarmed until the next activity. It doesn't consult health: an unhealthy but running app is stopped too.
+- **The stop fires once**, then stays disarmed until the next activity. It doesn't consult health: an unhealthy but running app is stopped too. While disarmed, `waker status` shows `no idle stop pending (clock re-arms on the next request)` for an app that still answers, never a countdown (`--json`: `idle_unarmed: true`, no `idle_in`).
+- **A failed stop is retried.** When the `stop` command fails, or the process group survives SIGKILL, the app stays counted as started and its idle clock re-arms from that moment, so the idle loop tries again after another `idle`.
 - **A stop is committed atomically** with the in-flight check. A request that arrives while the app is stopping waits for the stop to finish, then wakes the app again; it is never forwarded to a process that is going down. A new boot waits until the previous process has fully stopped.
 
 ## Dependencies
