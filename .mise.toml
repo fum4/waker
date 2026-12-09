@@ -1,7 +1,7 @@
 [tools]
-go = "1.27.3"
+go = "1.27.5"
 staticcheck = "2026.2.2"
-terraform = "1.17.1"        # infra/github: the repo's ruleset
+terraform = "1.17.3"        # infra/github: the repo's ruleset
 
 # Convention: the `setup` task is invoked once per repo on every fresh devbox
 # provision (by the `repos` Ansible role) and once on every `clone-repo` skill run.
