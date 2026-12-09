@@ -17,3 +17,8 @@ approval_paths = [
 [gates]
 pre-push = "mise run pre-push"
 pre-merge = "mise run pre-merge"
+
+# The weekly deps-review routine is opt-in (devbox cerebro/global/routines/deps-review): this repo takes part
+# (the owner, 2026-12-09).
+[routines.deps-review]
+enabled = true
