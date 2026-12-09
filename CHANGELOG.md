@@ -4,6 +4,8 @@ All notable changes to waker. The format follows [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-09
+
 ### Security
 - **Breaking (from 0.5.1):** forwarded-header trust is now opt-in, with the new top-level `trust_forwarded_headers` (default `false`). 0.5.1 kept a loopback peer's `X-Forwarded-Host` and `X-Forwarded-Proto`, but `cloudflared` (a loopback peer) passes the client's own through, so behind a public tunnel any visitor chose the host and scheme the app saw (host-header injection). Off, waker ignores incoming `X-Forwarded-*` and writes its own from the request, as before 0.5.1. Set `trust_forwarded_headers: true` behind a local proxy that sets these headers itself and drops the client's (e.g. Tailscale Serve) to get 0.5.1's behaviour back. The docs now say that the leftmost `X-Forwarded-For` entry is client-spoofable behind any proxy.
 
@@ -18,6 +20,11 @@ All notable changes to waker. The format follows [Keep a Changelog](https://keep
 ### Fixed
 - Preserve incoming `X-Forwarded-For` (appending our peer), `X-Forwarded-Host`, and `X-Forwarded-Proto` when the immediate peer is loopback (e.g. `cloudflared`, Tailscale Serve, nginx, or Caddy), while still stripping and overwriting `X-Forwarded-*` from untrusted non-loopback peers.
 - When a `start` command exits 0 (handed off to systemd) and `systemd_unit` is configured, waker now checks the unit's state during the boot health-poll loop and fails the boot immediately if the unit is `failed` or `inactive`, instead of staying on "Powering up the servers" until `boot_timeout` expires.
+
+## [0.5.0] - 2026-11-05
+
+### Added
+- Portless workers: an app with neither `listen` nor `upstream` is a worker, supervised without a listener, proxy, visitor pages or heartbeat. It must declare `mode: on` (per app or through `defaults`) and a `health.command` (`health.path` is rejected, inherited ones included). waker checks it every `health.interval`, stops an unhealthy worker it started before restarting it, and retries a failed boot after the usual 120 s cooldown (a memory refusal on the next interval). Memory admission, learned peaks, dependencies and shutdown work as for HTTP apps; workers are never idle-stopped or evicted. `waker mode <worker> off` pauses one; `waker reset` restores `on`. `waker check` and `waker status` show workers as such. Setting only one of `listen` / `upstream` is an error.
 
 ## [0.4.1] - 2026-10-31
 
