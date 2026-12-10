@@ -24,8 +24,7 @@ rules (devbox `agents/AGENTS.md`). This repo is **public**: GitHub Actions is it
 About to ask the owner anything, just chose between options, or just heard a decision → the
 `cerebro-ledger` skill: record it in cerebro (`cerebro ask new`, `cerebro ask answer`,
 `cerebro decide`, or the cerebro MCP tools), never as a file and never only in chat, even if the
-skill didn't fire. `ledger/asks/` and `docs/decisions/log/` are frozen history (imported
-2026-12-09).
+skill didn't fire. Asks and decisions live only in cerebro.
 
 ## Merging
 
