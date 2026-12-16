@@ -4,6 +4,8 @@
 # Cooldown keeps brand-new releases out (supply-chain hygiene; also clears pnpm's
 # minimumReleaseAge). .mise.toml pins are not Dependabot-readable: the routine
 # checks them with `mise outdated`.
+# semver-major-days only where versions are semver (npm, uv, gomod): GitHub rejects the whole file
+# when docker, docker-compose, terraform or github-actions carry it, and nothing runs.
 version: 2
 updates:
   - package-ecosystem: gomod
@@ -34,7 +36,6 @@ updates:
     open-pull-requests-limit: 10
     cooldown:
       default-days: 3
-      semver-major-days: 7
     commit-message:
       prefix: chore
       include: scope
@@ -54,7 +55,6 @@ updates:
     open-pull-requests-limit: 10
     cooldown:
       default-days: 3
-      semver-major-days: 7
     commit-message:
       prefix: ci
       include: scope
